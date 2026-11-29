@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { GrandEntrance } from "./components/GrandEntrance";
 import { OPEN_AT, PEOPLE, getPerson, type Person } from "./data/people";
 import { getDraw } from "./data/draw";
 import { Backdrop } from "./components/Backdrop";
@@ -15,6 +16,7 @@ import { sound } from "./utils/sound";
 type View =
   | { name: "countdown" }
   | { name: "login" }
+  | { name: "grandEntrance"; preview: boolean }
   | { name: "reveal"; giver: Person }
   | { name: "admin" }
   | { name: "adminReveal"; person: Person }
@@ -24,6 +26,22 @@ type View =
 // выгружает тяжёлую страницу при сильном приближении)
 const VIEW_STORAGE_KEY = "vip_kazashki_santa_view_v1";
 const VIEW_TTL_MS = 24 * 3600 * 1000;
+const INTRO_KEY = "vip_kazashki_santa_intro_seen_v1";
+
+const introSeen = () => {
+  try {
+    return localStorage.getItem(INTRO_KEY) === "1";
+  } catch {
+    return true;
+  }
+};
+const markIntroSeen = () => {
+  try {
+    localStorage.setItem(INTRO_KEY, "1");
+  } catch {
+    // приватный режим — покажем анимацию снова, не страшно
+  }
+};
 
 function restoreView(): View {
   const isOpen = Date.now() >= OPEN_AT;
@@ -61,6 +79,7 @@ function restoreView(): View {
 
 function persistView(view: View) {
   try {
+    if (view.name === "grandEntrance") return; // анимацию не запоминаем — покажется сама после открытия
     const payload: Record<string, unknown> = { name: view.name, t: Date.now() };
     if (view.name === "reveal") payload.giverId = view.giver.id;
     if (view.name === "adminReveal") payload.personId = view.person.id;
@@ -117,7 +136,14 @@ function Swoosh() {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [muted, setMuted] = useState(() => sound.isMuted());
-  const [view, setView] = useState<View>(() => restoreView());
+  const [view, setView] = useState<View>(() => {
+    const v = restoreView();
+    // первый заход после открытия жеребьёвки — показываем анимацию входа
+    if (Date.now() >= OPEN_AT && v.name === "login" && !introSeen()) {
+      return { name: "grandEntrance", preview: false };
+    }
+    return v;
+  });
 
   // запоминаем экран, чтобы после внезапной перезагрузки (напр. на телефоне при сильном зуме) вернуться на него
   useEffect(() => {
@@ -130,7 +156,7 @@ export default function App() {
       if (Date.now() >= OPEN_AT) {
         setView((v) => {
           if (v.name === "countdown" || v.name === "admin" || v.name === "adminReveal" || v.name === "adminLogin") {
-            return { name: "login" };
+            return introSeen() ? { name: "login" } : { name: "grandEntrance", preview: false };
           }
           return v;
         });
@@ -151,7 +177,13 @@ export default function App() {
   }, [ready, view.name]);
 
   const unlock = useCallback(() => {
-    setView((v) => (v.name === "countdown" ? { name: "login" } : v));
+    setView((v) =>
+      v.name === "countdown"
+        ? introSeen()
+          ? { name: "login" }
+          : { name: "grandEntrance", preview: false }
+        : v,
+    );
   }, []);
 
   const viewKey = !ready
@@ -198,6 +230,21 @@ export default function App() {
           />
         );
         break;
+      case "grandEntrance":
+        page = (
+          <GrandEntrance
+            preview={view.preview}
+            onComplete={() => {
+              if (view.preview) {
+                setView({ name: "admin" });
+              } else {
+                markIntroSeen();
+                setView({ name: "login" });
+              }
+            }}
+          />
+        );
+        break;
       case "login":
         page = (
           <LoginPage
@@ -226,6 +273,7 @@ export default function App() {
           <AdminPage
             onPick={(p) => setView({ name: "adminReveal", person: p })}
             onLogin={() => setView({ name: "adminLogin" })}
+            onWatchIntro={() => setView({ name: "grandEntrance", preview: true })}
             onExit={() => setView(Date.now() >= OPEN_AT ? { name: "login" } : { name: "countdown" })}
           />
         );

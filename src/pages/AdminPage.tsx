@@ -8,6 +8,8 @@ interface Props {
   onPick: (p: Person) => void;
   onLogin: () => void;
   onExit: () => void;
+  /** Открывает показ анимации входа («парадного входа») в режиме предпросмотра — не влияет на флаг «видел» */
+  onWatchIntro?: () => void;
 }
 
 // OPEN_AT нужен только чтобы подсказать, когда откроется жеребьёвка
@@ -19,7 +21,7 @@ const openLabel = new Intl.DateTimeFormat("ru-RU", {
   minute: "2-digit",
 }).format(new Date(OPEN_AT));
 
-export function AdminPage({ onPick, onLogin, onExit }: Props) {
+export function AdminPage({ onPick, onLogin, onExit, onWatchIntro }: Props) {
   return (
     <div className="relative min-h-[100svh] overflow-hidden">
       <div className="relative z-10 mx-auto max-w-lg px-5 pb-44 pt-12 text-center">
@@ -57,6 +59,18 @@ export function AdminPage({ onPick, onLogin, onExit }: Props) {
         </Float>
 
         <Float delay={0.35} className="mt-6 flex flex-col gap-3">
+          {onWatchIntro && (
+            <button
+              className="btn-ice"
+              onClick={() => {
+                sound.playClick();
+                onWatchIntro();
+              }}
+            >
+              🎬 Смотреть вступление (анимацию входа)
+            </button>
+          )}
+
           <button
             className="btn-ice"
             onClick={() => {
