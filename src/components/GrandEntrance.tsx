@@ -14,7 +14,36 @@ type Phase = "morph" | "pullout" | "lights" | "invite" | "approach" | "done";
 const SW = 1600;
 const SH = 900;
 const GROUND_Y = 752;
-const TREE = { cx: 800, base: 736, top: 116 };
+// ель: апекс, ярусы (снизу вверх — порядок рисования) и общая геометрия
+const APEX_Y = 44;
+const TREE = { cx: 800, base: 736, top: APEX_Y };
+const TIERS = [
+  { top: 462, base: 726, hw: 298 }, // самый нижний широкий «подол» ели
+  { top: 366, base: 592, hw: 236 },
+  { top: 274, base: 468, hw: 180 },
+  { top: 186, base: 356, hw: 126 },
+  { top: 100, base: 250, hw: 80 },
+  { top: APEX_Y, base: 156, hw: 46 },
+];
+// те самые 4 серых шара, в которые превратились плитки 00 — они остаются на ели
+// (висят внутри силуэта кроны, симметрично относительно ствола)
+const MORPH_BAUBLES = [
+  { x: 716, y: 330, ph: 0.6 },
+  { x: 776, y: 236, ph: 2.1 },
+  { x: 824, y: 230, ph: 3.9 },
+  { x: 884, y: 330, ph: 5.1 },
+];
+// крупные хлопья в расфокусе у «объектива» — глубина кадра
+const BOKEH = [
+  { fx: 0.08, fy: 0.22, r: 58, a: 0.09, vy: 0.011, ph: 0.3 },
+  { fx: 0.23, fy: 0.68, r: 42, a: 0.07, vy: 0.016, ph: 1.7 },
+  { fx: 0.37, fy: 0.38, r: 74, a: 0.08, vy: 0.009, ph: 2.9 },
+  { fx: 0.55, fy: 0.8, r: 52, a: 0.1, vy: 0.013, ph: 4.1 },
+  { fx: 0.66, fy: 0.14, r: 46, a: 0.07, vy: 0.012, ph: 5.4 },
+  { fx: 0.82, fy: 0.55, r: 68, a: 0.09, vy: 0.01, ph: 0.9 },
+  { fx: 0.93, fy: 0.3, r: 36, a: 0.06, vy: 0.018, ph: 3.4 },
+  { fx: 0.47, fy: 0.55, r: 30, a: 0.05, vy: 0.02, ph: 2.2 },
+];
 // домик, в который въедем в конце (координаты центра)
 const SPECIAL = { x: 355, w: 158, h: 108, roof: 56 };
 const SPECIAL_DOOR = { x: 355, y: GROUND_Y - SPECIAL.h * 0.32 };
@@ -168,16 +197,11 @@ function buildWorld(): WorldState {
     drift: 6 + rnd() * 16,
     ph: rnd() * Math.PI * 2,
   }));
-  // ярусы ели — для размещения игрушек
-  const tiers = [
-    { top: 330, base: 560, hw: 225 },
-    { top: 232, base: 430, hw: 172 },
-    { top: 140, base: 315, hw: 124 },
-    { top: 48, base: 220, hw: 76 },
-  ];
+  // ярусы ели — для размещения игрушек (снизу вверх)
+  const ornamentCounts = [26, 22, 17, 14, 10, 7]; // под TIERS снизу вверх
   const ornaments: Ornament[] = [];
-  tiers.forEach((tier, ti) => {
-    const count = [26, 22, 16, 10][ti];
+  TIERS.forEach((tier, ti) => {
+    const count = ornamentCounts[ti];
     for (let i = 0; i < count; i++) {
       const ty = tier.top + 18 + rnd() * (tier.base - tier.top - 26);
       const p = (ty - tier.top) / (tier.base - tier.top);
@@ -186,7 +210,7 @@ function buildWorld(): WorldState {
       ornaments.push({
         x,
         y: ty,
-        r: 5 + rnd() * 6.5,
+        r: 5.5 + rnd() * 7,
         sprite: Math.floor(rnd() * BALL_COLORS.length),
         ph: rnd() * Math.PI * 2,
         onT: 0.12 + rnd() * 0.55,
@@ -195,24 +219,23 @@ function buildWorld(): WorldState {
   });
   // гирлянда — две спирали по периметру
   const beads: Bead[] = [];
-  const beadCount = 150;
-  const treeH = TREE.base - TREE.top;
+  const beadCount = 170;
   for (let i = 0; i < beadCount; i++) {
     const t = i / (beadCount - 1);
-    const y = TREE.top + 60 + t * (treeH - 110);
+    const y = 84 + t * (TREE.base - 84 - 26);
     const p = t;
-    const widthAt = 36 + p * 205;
+    const widthAt = 26 + p * 268;
     const theta = t * Math.PI * 6.4;
     const front = Math.cos(theta); // >0 — передняя часть
     const x = TREE.cx + Math.sin(theta) * widthAt;
     beads.push({ t, x, y, scale: 0.55 + 0.45 * ((front + 1) / 2), z: front, ph: rnd() * Math.PI * 2 });
   }
   // искры льда на ели
-  const sparkles: Sparkle[] = Array.from({ length: 65 }, () => {
+  const sparkles: Sparkle[] = Array.from({ length: 75 }, () => {
     const t = rnd();
-    const y = TREE.top + 40 + t * (treeH - 40);
-    const hw = 24 + t * 205;
-    return { x: TREE.cx + (rnd() * 2 - 1) * hw * 0.9, y, ph: rnd() * Math.PI * 2, s: 1.4 + rnd() * 2.4 };
+    const y = 70 + t * (TREE.base - 100);
+    const hw = 18 + t * 272;
+    return { x: TREE.cx + (rnd() * 2 - 1) * hw * 0.9, y, ph: rnd() * Math.PI * 2, s: 1.4 + rnd() * 2.6 };
   });
   return { flakes, stars, ornaments, beads, sparkles };
 }
@@ -237,8 +260,38 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
   const sprites = useMemo(
     () => ({
       balls: BALL_COLORS.map(([hi, mid, dark]) => makeBallSprite(hi, mid, dark)),
+      greyBall: makeBallSprite("#eef1f5", "#8d939c", "#353a44"),
       glow: makeGlowSprite(),
       bead: makeBeadSprite(),
+      softFlake: makeSprite(64, (g, s) => {
+        const grad = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+        grad.addColorStop(0, "rgba(255,255,255,.9)");
+        grad.addColorStop(0.4, "rgba(255,255,255,.28)");
+        grad.addColorStop(1, "rgba(255,255,255,0)");
+        g.fillStyle = grad;
+        g.fillRect(0, 0, s, s);
+      }),
+      glint: makeSprite(48, (g, s) => {
+        const c = s / 2;
+        g.strokeStyle = "#ffffff";
+        g.lineCap = "round";
+        g.shadowColor = "rgba(255,255,255,.9)";
+        g.shadowBlur = 6;
+        g.lineWidth = s * 0.09;
+        g.beginPath();
+        g.moveTo(c, s * 0.06);
+        g.lineTo(c, s * 0.94);
+        g.moveTo(s * 0.06, c);
+        g.lineTo(s * 0.94, c);
+        g.stroke();
+        g.lineWidth = s * 0.05;
+        g.beginPath();
+        g.moveTo(c - s * 0.2, c - s * 0.2);
+        g.lineTo(c + s * 0.2, c + s * 0.2);
+        g.moveTo(c + s * 0.2, c - s * 0.2);
+        g.lineTo(c - s * 0.2, c + s * 0.2);
+        g.stroke();
+      }),
     }),
     []
   );
@@ -267,7 +320,7 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       canvas.style.width = w + "px";
       canvas.style.height = h + "px";
       const portrait = w / h < 1;
-      const kFit = Math.min(w / SW, h / SH) * (portrait ? 1.22 : 1.02);
+      const kFit = Math.min(w / SW, h / SH) * (portrait ? 2.0 : 1.02);
       sizeRef.current = { w, h, dpr, kFit };
     };
     resize();
@@ -348,6 +401,20 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
         ctx.fillRect(0, 0, w, h);
         ctx.globalAlpha = 1;
       }
+      // туманные небула-пятна для глубины
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const nebula = (nx: number, ny: number, r: number, color: string, a: number) => {
+        const ng = ctx.createRadialGradient(nx, ny, 0, nx, ny, r);
+        ng.addColorStop(0, color.replace("$A", String(a * (0.35 + 0.65 * greenK))));
+        ng.addColorStop(1, color.replace("$A", "0"));
+        ctx.fillStyle = ng;
+        ctx.fillRect(nx - r, ny - r, r * 2, r * 2);
+      };
+      nebula(w * 0.16, h * 0.22, Math.min(w, h) * 0.5, "rgba(88,96,220,$A)", 0.32);
+      nebula(w * 0.86, h * 0.12, Math.min(w, h) * 0.44, "rgba(42,180,190,$A)", 0.28);
+      nebula(w * 0.62, h * 0.3, Math.min(w, h) * 0.36, "rgba(140,80,200,$A)", 0.18);
+      ctx.restore();
     };
 
     const drawStars = (t: number, greenK: number) => {
@@ -432,6 +499,18 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       ctx.lineTo(1650, SH);
       ctx.closePath();
       ctx.fill();
+      // длинная тень ели на снегу (объём)
+      ctx.save();
+      ctx.translate(TREE.cx, GROUND_Y + 22);
+      ctx.scale(1, 0.15);
+      const sh = ctx.createRadialGradient(0, 0, 20, 0, 0, 380);
+      sh.addColorStop(0, "rgba(2,10,24,.45)");
+      sh.addColorStop(1, "rgba(2,10,24,0)");
+      ctx.fillStyle = sh;
+      ctx.beginPath();
+      ctx.arc(0, 0, 380, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     };
 
     // ── ель ──────────────────────────────────────────────────
@@ -443,64 +522,117 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       ctx.translate(-TREE.cx, -TREE.base);
 
       // ствол
-      ctx.fillStyle = "#0d2438";
-      ctx.fillRect(TREE.cx - 15, TREE.base - 46, 30, 60);
+      ctx.fillStyle = "#0b1f31";
+      ctx.fillRect(TREE.cx - 17, TREE.base - 40, 34, 56);
 
-      const tiers = [
-        { top: 330, base: 566, hw: 228 },
-        { top: 234, base: 438, hw: 174 },
-        { top: 142, base: 320, hw: 126 },
-        { top: 46, base: 222, hw: 78 },
-      ];
       // мягкий контурный свет (ледяное свечение за елью)
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
-      drawGlow(TREE.cx, 400, 340, 0.12 + 0.1 * clamp01(lightsT / 2));
+      drawGlow(TREE.cx, 430, 390, 0.14 + 0.12 * clamp01(lightsT / 2));
       ctx.restore();
 
-      tiers.forEach((tier) => {
+      // путь яруса: полные «плечи», неровные свисающие фестоны
+      const tierPath = (tier: { top: number; base: number; hw: number }, ti: number) => {
         const { top, base, hw } = tier;
-        // заливка яруса
-        const grad = ctx.createLinearGradient(0, top, 0, base);
-        grad.addColorStop(0, "#2b6da0");
-        grad.addColorStop(0.35, "#1a4470");
-        grad.addColorStop(1, "#0a2138");
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(TREE.cx, top);
-        // левый скат
-        ctx.quadraticCurveTo(TREE.cx - hw * 0.36, top + (base - top) * 0.42, TREE.cx - hw, base);
-        // фестончатый нижний край (ветви свисают)
-        const scallops = Math.floor((hw * 2) / 44);
-        for (let i = 0; i <= scallops; i++) {
-          const sx = TREE.cx - hw + ((2 * hw) / scallops) * i;
-          const dip = i % 2 === 0 ? 15 : 6;
-          ctx.quadraticCurveTo(sx + hw / scallops, base + dip, sx + (2 * hw) / scallops, base);
+        const p = new Path2D();
+        p.moveTo(TREE.cx, top);
+        p.quadraticCurveTo(TREE.cx - hw * 0.24, top + (base - top) * 0.4, TREE.cx - hw, base);
+        const scallops = Math.max(4, Math.floor((hw * 2) / 34));
+        const dip = (i: number) =>
+          i % 2 === 0 ? 17 + ((ti * 13 + i * 7) % 3) * 3.5 : 6.5 + ((ti * 11 + i * 5) % 2) * 2.5;
+        for (let i = 0; i < scallops; i++) {
+          const x0 = TREE.cx - hw + ((2 * hw) / scallops) * i;
+          const x1 = x0 + (2 * hw) / scallops;
+          p.quadraticCurveTo((x0 + x1) / 2, base + dip(i), x1, base);
         }
-        // правый скат
-        ctx.quadraticCurveTo(TREE.cx + hw * 0.36, top + (base - top) * 0.42, TREE.cx, top);
-        ctx.closePath();
-        ctx.fill();
-        // снежная кромка ветвей
-        ctx.strokeStyle = "rgba(240,250,255,.5)";
-        ctx.lineWidth = 5;
+        p.quadraticCurveTo(TREE.cx + hw * 0.24, top + (base - top) * 0.4, TREE.cx, top);
+        p.closePath();
+        return p;
+      };
+
+      TIERS.forEach((tier, ti) => {
+        const { top, base, hw } = tier;
+        const path = tierPath(tier, ti);
+        // заливка яруса (вертикальная)
+        const grad = ctx.createLinearGradient(0, top, 0, base);
+        grad.addColorStop(0, "#2e72a6");
+        grad.addColorStop(0.35, "#1a4470");
+        grad.addColorStop(1, "#081d33");
+        ctx.fillStyle = grad;
+        ctx.fill(path);
+        // объём: слева — холодный лунный свет, справа — тень
+        const wash = ctx.createLinearGradient(TREE.cx - hw, 0, TREE.cx + hw, 0);
+        wash.addColorStop(0, "rgba(185,230,255,.24)");
+        wash.addColorStop(0.35, "rgba(185,230,255,.05)");
+        wash.addColorStop(0.62, "rgba(4,12,26,0)");
+        wash.addColorStop(1, "rgba(2,8,22,.4)");
+        ctx.fillStyle = wash;
+        ctx.fill(path);
+        // ледяной блик вдоль левого ската (объём)
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        const rim = ctx.createLinearGradient(TREE.cx, top, TREE.cx - hw, base);
+        rim.addColorStop(0, "rgba(200,240,255,.4)");
+        rim.addColorStop(1, "rgba(200,240,255,.02)");
+        ctx.strokeStyle = rim;
+        ctx.lineWidth = 7;
         ctx.lineCap = "round";
         ctx.beginPath();
-        for (let i = 0; i <= scallops; i++) {
-          const sx = TREE.cx - hw + ((2 * hw) / scallops) * i;
-          const dip = i % 2 === 0 ? 14 : 5;
-          if (i === 0) ctx.moveTo(sx, base - 2);
-          ctx.quadraticCurveTo(sx + hw / scallops, base + dip - 3, sx + (2 * hw) / scallops, base - 2);
+        ctx.moveTo(TREE.cx - 2, top + 4);
+        ctx.quadraticCurveTo(TREE.cx - hw * 0.24, top + (base - top) * 0.4, TREE.cx - hw * 0.94, base - 2);
+        ctx.stroke();
+        ctx.restore();
+        // правый скат — в глубокой тени
+        ctx.strokeStyle = "rgba(2,8,20,.38)";
+        ctx.lineWidth = 11;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(TREE.cx + 2, top + 4);
+        ctx.quadraticCurveTo(TREE.cx + hw * 0.24, top + (base - top) * 0.4, TREE.cx + hw * 0.94, base - 2);
+        ctx.stroke();
+
+        // фестоны: сначала контактная тень под ветвями, потом снежная кромка
+        const scallops = Math.max(4, Math.floor((hw * 2) / 34));
+        const dip = (i: number) =>
+          i % 2 === 0 ? 17 + ((ti * 13 + i * 7) % 3) * 3.5 : 6.5 + ((ti * 11 + i * 5) % 2) * 2.5;
+        ctx.strokeStyle = "rgba(2,10,24,.42)";
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (let i = 0; i < scallops; i++) {
+          const x0 = TREE.cx - hw + ((2 * hw) / scallops) * i;
+          const x1 = x0 + (2 * hw) / scallops;
+          ctx.moveTo(x0 + 4, base + 4.5);
+          ctx.quadraticCurveTo((x0 + x1) / 2, base + dip(i) + 5.5, x1 - 4, base + 4.5);
+        }
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(238,248,255,.62)";
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        for (let i = 0; i < scallops; i++) {
+          const x0 = TREE.cx - hw + ((2 * hw) / scallops) * i;
+          const x1 = x0 + (2 * hw) / scallops;
+          if (i === 0) ctx.moveTo(x0, base - 1.5);
+          ctx.quadraticCurveTo((x0 + x1) / 2, base + dip(i) - 3, x1, base - 1.5);
         }
         ctx.stroke();
         // ледяные блики на ветвях
-        ctx.strokeStyle = "rgba(140,215,255,.28)";
+        ctx.strokeStyle = "rgba(140,215,255,.3)";
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(TREE.cx - hw * 0.62, top + (base - top) * 0.52);
         ctx.quadraticCurveTo(TREE.cx, top + (base - top) * 0.62, TREE.cx + hw * 0.62, top + (base - top) * 0.52);
         ctx.stroke();
       });
+
+      // скруглённый кончик макушки (не «игла», а мягкая верхушка)
+      const tipGrad = ctx.createLinearGradient(0, APEX_Y - 8, 0, APEX_Y + 26);
+      tipGrad.addColorStop(0, "#3d84b4");
+      tipGrad.addColorStop(1, "#1c476b");
+      ctx.fillStyle = tipGrad;
+      ctx.beginPath();
+      ctx.ellipse(TREE.cx, APEX_Y + 7, 17, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
 
       // искры льда
       for (const sp of world.sparkles) {
@@ -529,25 +661,63 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
           ctx.restore();
         }
         ctx.globalAlpha = 1;
+        // случайные блики-искры на шарах
+        if (on > 0.5 && ((o.ph * 10) | 0) % 6 === 0) {
+          ctx.save();
+          ctx.globalAlpha = clamp01((on - 0.5) * (0.65 + 0.35 * Math.sin(t * 2.3 + o.ph)));
+          ctx.globalCompositeOperation = "lighter";
+          ctx.translate(o.x, o.y - o.r * 0.35);
+          ctx.rotate(o.ph);
+          ctx.drawImage(sprites.glint, -o.r * 1.15, -o.r * 1.15, o.r * 2.3, o.r * 2.3);
+          ctx.restore();
+          ctx.globalAlpha = 1;
+        }
       });
 
-      // гирлянда (задняя нить, затем передняя)
+      // 4 серых шара — те самые плитки «00», остаются висеть на ели
+      for (const b of MORPH_BAUBLES) {
+        const swing = Math.sin(t * 1.15 + b.ph) * 3.1;
+        const bx = b.x + swing;
+        // нить из подветвия
+        ctx.strokeStyle = "rgba(205,230,252,.5)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y - 36);
+        ctx.lineTo(bx, b.y - 13);
+        ctx.stroke();
+        // колпачок
+        ctx.fillStyle = "#cbb877";
+        ctx.fillRect(bx - 4.5, b.y - 16, 9, 5.5);
+        // шар
+        const r = 14;
+        ctx.drawImage(sprites.greyBall, bx - r, b.y - r, r * 2, r * 2);
+        if (lightsT > 0.6) {
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          drawGlow(bx, b.y, r * 1.6, 0.3 + 0.18 * Math.sin(t * 2 + b.ph));
+          ctx.restore();
+        }
+      }
+
+      // гирлянда (задняя нить, затем передняя); хвост растворяется внутрь кроны
       const drawBeads = (back: boolean) => {
         for (const bead of world.beads) {
           if (back ? bead.z >= 0 : bead.z < 0) continue;
+          const endFade = bead.t > 0.86 ? clamp01(1 - (bead.t - 0.86) / 0.14) : 1;
+          if (endFade <= 0.02) continue;
           const sweep = clamp01((lightsT - bead.t * 1.1) / 0.65);
           const twinkle = 0.72 + 0.28 * Math.sin(t * 3.1 + bead.ph);
           const on = smooth(sweep) * twinkle;
           const r = (2.6 + 3.1 * bead.scale) * (on > 0 ? 1 + on * 0.25 : 1);
           if (on > 0.03) {
             ctx.save();
-            ctx.globalAlpha = (back ? 0.35 : 1) * (0.35 + 0.65 * on);
+            ctx.globalAlpha = endFade * (back ? 0.35 : 1) * (0.35 + 0.65 * on);
             ctx.globalCompositeOperation = "lighter";
             const ds = r * 2.1;
             ctx.drawImage(sprites.bead, bead.x - ds / 2, bead.y - ds / 2, ds, ds);
             ctx.restore();
           } else {
-            ctx.globalAlpha = back ? 0.3 : 0.75;
+            ctx.globalAlpha = endFade * (back ? 0.3 : 0.75);
             ctx.fillStyle = "#2c3d55";
             ctx.beginPath();
             ctx.arc(bead.x, bead.y, r * 0.8, 0, Math.PI * 2);
@@ -559,17 +729,18 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       drawBeads(true);
       drawBeads(false);
 
-      // звезда на макушке
+      // звезда на макушке (точно на апексе)
+      const STAR_Y = APEX_Y - 20;
       const starOn = smooth(clamp01((lightsT - 1.15) / 0.7));
       // макушка-шпилик
       ctx.fillStyle = "#284a6e";
-      ctx.fillRect(TREE.cx - 3, TREE.top - 14, 6, 18);
+      ctx.fillRect(TREE.cx - 3, APEX_Y - 6, 6, 18);
       if (starOn > 0.02) {
         ctx.save();
         ctx.globalCompositeOperation = "lighter";
-        drawGlow(TREE.cx, TREE.top - 22, 120 * starOn, 0.85 * starOn);
+        drawGlow(TREE.cx, STAR_Y, 120 * starOn, 0.85 * starOn);
         // лучи
-        ctx.translate(TREE.cx, TREE.top - 22);
+        ctx.translate(TREE.cx, STAR_Y);
         ctx.rotate(t * 0.22);
         for (let i = 0; i < 4; i++) {
           ctx.rotate(Math.PI / 4);
@@ -586,7 +757,7 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
         }
         ctx.restore();
       }
-      drawStarPath(TREE.cx, TREE.top - 22, 22, 0.25 + 0.75 * starOn, t * 0.22);
+      drawStarPath(TREE.cx, STAR_Y, 22, 0.25 + 0.75 * starOn, t * 0.22);
 
       ctx.restore();
     };
@@ -606,6 +777,26 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       const tint = opts.tint ?? 0;
       const bodyTop = ["#2b4364", "#31496c", "#27395a"][tint];
       const bodyBot = ["#141f36", "#182642", "#101b30"][tint];
+
+      // световое пятно из окон на снегу перед домом + контактная тень
+      if (lit > 0.03) {
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.translate(hx, base + 8);
+        ctx.scale(1, 0.28);
+        const pool = ctx.createRadialGradient(0, 0, 4, 0, 0, w * 1.1);
+        pool.addColorStop(0, `rgba(255,204,110,${0.4 * lit})`);
+        pool.addColorStop(1, "rgba(255,204,110,0)");
+        ctx.fillStyle = pool;
+        ctx.beginPath();
+        ctx.arc(0, 0, w * 1.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.fillStyle = "rgba(2,8,20,.35)";
+      ctx.beginPath();
+      ctx.ellipse(hx, base + 5, w * 0.6, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
 
       // труба (у обычных домов справа)
       ctx.fillStyle = "#1a2f4e";
@@ -658,6 +849,19 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
         const sx = left - 12 + ((w + 24) / scallops) * i;
         ctx.beginPath();
         ctx.arc(sx, top + 2, 5.4, 0, Math.PI);
+        ctx.fill();
+      }
+      // сосульки под свесом крыши
+      ctx.fillStyle = "rgba(214,236,250,.9)";
+      const icicles = Math.max(4, Math.floor(w / 24));
+      for (let i = 0; i < icicles; i++) {
+        const ix = left - 8 + ((w + 16) * (i + 0.5)) / icicles + ((((hx * (i + 3)) % 17) + 17) % 17 - 8) * 0.7;
+        const ih = 5 + (((hx * 31 + i * 47) % 13) + 13) % 13 * 1.15;
+        ctx.beginPath();
+        ctx.moveTo(ix - 2.4, top + 5);
+        ctx.lineTo(ix + 2.4, top + 5);
+        ctx.lineTo(ix, top + 7 + ih);
+        ctx.closePath();
         ctx.fill();
       }
 
@@ -1042,7 +1246,7 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
         const k0 = (Math.min(w, h) * 1.05) / 300;
         k = lerp(k0, kFit, p);
         fx = lerp(815, 800, p);
-        fy = lerp(248, 445, p);
+        fy = lerp(286, 445, p);
         greenK = smooth(clamp01(t / 3.4));
       } else if (phase === "lights") {
         greenK = 1;
@@ -1053,7 +1257,8 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       } else if (phase === "invite") {
         greenK = 1;
         k = kFit * (1 + Math.sin(t * 0.8) * 0.008);
-        fx = 800 + Math.sin(t * 0.42) * 10;
+        const homeFx = w / h < 1 ? 585 : 800;
+        fx = homeFx + Math.sin(t * 0.42) * 10;
         fy = 445;
       } else if (phase === "approach") {
         greenK = 1;
@@ -1067,7 +1272,7 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       camRef.current = { k, fx, fy };
 
       // морф остаётся как уходящий слой в начале отъезда
-      const morphFade = phase === "pullout" ? clamp01(1 - t / 0.7) : 0;
+      const morphFade = phase === "pullout" ? clamp01(1 - t / 1.15) : 0;
 
       drawSky(greenK);
       // звёзды видны, пока темно/зелёное небо
@@ -1140,7 +1345,7 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       // на портретах мир не достаёт до низа экрана — достраиваем передний план:
       // низкая сугробная волна + тёплые боке-огоньки «дальней деревни» внизу
       const screenBottom = (SH - camRef.current.fy) * camRef.current.k + h / 2;
-      if (screenBottom < h && phase !== "approach") {
+      if (screenBottom < h) {
         const rndBokeh = [
           { fx: 0.12, fy: 0.32, r: 46, a: 0.1 },
           { fx: 0.3, fy: 0.62, r: 34, a: 0.13 },
@@ -1193,6 +1398,16 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
           ctx.fill();
         }
       }
+
+      // глубокий расфокус: крупные хлопья у «объектива» (не зависят от камеры)
+      for (const b of BOKEH) {
+        const by = (((b.fy + time * b.vy) % 1.12) + 1.12) % 1.12 - 0.06;
+        const bx = (b.fx + Math.sin(time * 0.07 + b.ph) * 0.028) * w;
+        ctx.globalAlpha = b.a * (0.7 + 0.3 * Math.sin(time * 0.45 + b.ph));
+        const r = b.r * (0.75 + (w / 1600) * 0.45);
+        ctx.drawImage(sprites.softFlake, bx - r, by * h - r, r * 2, r * 2);
+      }
+      ctx.globalAlpha = 1;
 
       // ── приглашение: стрелка и надпись в экранных координатах ──
       // (всегда одинакового размера — и на телефоне, и на десктопе)
