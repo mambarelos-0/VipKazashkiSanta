@@ -253,6 +253,7 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
   const flashRef = useRef(0);
   const hoverRef = useRef(false);
   const skipRef = useRef(false);
+  const approachStartRef = useRef({ k: 1, fx: 800, fy: 445 });
   const doneRef = useRef(false);
   const smokeRef = useRef<Smoke[]>([]);
   const smokeTimer = useRef(0);
@@ -1256,17 +1257,24 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
         fy = 445;
       } else if (phase === "invite") {
         greenK = 1;
-        k = kFit * (1 + Math.sin(t * 0.8) * 0.008);
-        const homeFx = w / h < 1 ? 585 : 800;
-        fx = homeFx + Math.sin(t * 0.42) * 10;
+        // камера НЕ смещается рывком: слегка отъезжает и только плавно
+        // доснимает домик с сердцем в кадр (рампа ~1.8 с)
+        const portrait = w / h < 1;
+        const ramp = smooth(clamp01(t / 1.8));
+        const homeK = portrait ? kFit * 0.93 : kFit * 0.97;
+        const homeFx = portrait ? 660 : 800;
+        k = lerp(kFit, homeK, ramp) * (1 + Math.sin(t * 0.8) * 0.008);
+        fx = lerp(800, homeFx, ramp) + Math.sin(t * 0.42) * 8 * ramp;
         fy = 445;
       } else if (phase === "approach") {
         greenK = 1;
+        // наезд из того кадра, в котором камера реально находилась (без скачка)
+        const s = approachStartRef.current;
         const p = easeInOutCubic(clamp01(t / 4.7));
         const kEnd = (Math.min(w, h) * 0.96) / 210;
-        k = lerp(kFit, kEnd, p);
-        fx = lerp(800, SPECIAL_DOOR.x, p);
-        fy = lerp(445, SPECIAL_DOOR.y + 6, p);
+        k = lerp(s.k, kEnd, p);
+        fx = lerp(s.fx, SPECIAL_DOOR.x, p);
+        fy = lerp(s.fy, SPECIAL_DOOR.y + 6, p);
         flashRef.current = smooth(clamp01((t / 4.7 - 0.62) / 0.38));
       }
       camRef.current = { k, fx, fy };
@@ -1503,6 +1511,7 @@ export function GrandEntrance({ preview = false, onComplete }: Props) {
       } catch {
         // тихо
       }
+      approachStartRef.current = { ...camRef.current };
       setPhaseBoth("approach");
     }
   };

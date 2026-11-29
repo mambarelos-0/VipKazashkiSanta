@@ -10,9 +10,11 @@ import { sound } from "../utils/sound";
 interface Props {
   onSuccess: (p: Person) => void;
   onBack?: () => void; // только в тестовом режиме
+  /** Дискретный вход организатора (после открытия жеребьёвки — единственный путь в админку) */
+  onAdmin?: () => void;
 }
 
-export function LoginPage({ onSuccess, onBack }: Props) {
+export function LoginPage({ onSuccess, onBack, onAdmin }: Props) {
   const now = useNow(1000);
   const locked = now < OPEN_AT;
 
@@ -80,6 +82,20 @@ export function LoginPage({ onSuccess, onBack }: Props) {
           style={{ fontSize: 12, padding: "6px 12px" }}
         >
           ← назад
+        </button>
+      )}
+
+      {onAdmin && (
+        <button
+          onClick={() => {
+            sound.playClick();
+            onAdmin();
+          }}
+          aria-label="Вход для организатора"
+          title="Вход для организатора"
+          className="absolute bottom-4 right-4 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-base text-sky-100/40 backdrop-blur-sm transition hover:border-white/30 hover:bg-white/10 hover:text-sky-100/90"
+        >
+          ⚙
         </button>
       )}
 

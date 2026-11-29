@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { GrandEntrance } from "./components/GrandEntrance";
+import { AdminGate } from "./pages/AdminGate";
 import { OPEN_AT, PEOPLE, getPerson, type Person } from "./data/people";
 import { getDraw } from "./data/draw";
 import { Backdrop } from "./components/Backdrop";
@@ -20,7 +21,8 @@ type View =
   | { name: "reveal"; giver: Person }
   | { name: "admin" }
   | { name: "adminReveal"; person: Person }
-  | { name: "adminLogin" };
+  | { name: "adminLogin" }
+  | { name: "adminGate" };
 
 // Ключ для возврата на тот же экран после внезапной перезагрузки (например, когда iPhone
 // выгружает тяжёлую страницу при сильном приближении)
@@ -245,6 +247,14 @@ export default function App() {
           />
         );
         break;
+      case "adminGate":
+        page = (
+          <AdminGate
+            onSuccess={() => setView({ name: "admin" })}
+            onBack={() => setView(Date.now() >= OPEN_AT ? { name: "login" } : { name: "countdown" })}
+          />
+        );
+        break;
       case "login":
         page = (
           <LoginPage
@@ -254,6 +264,7 @@ export default function App() {
                 setView({ name: "reveal", giver: p });
               }
             }}
+            onAdmin={() => setView({ name: "adminGate" })}
           />
         );
         break;
@@ -285,6 +296,7 @@ export default function App() {
         page = (
           <LoginPage
             onBack={() => setView({ name: "admin" })}
+            onAdmin={() => setView({ name: "adminGate" })}
             onSuccess={(p) => {
               if (Date.now() >= OPEN_AT) setView({ name: "reveal", giver: p });
             }}
